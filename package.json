@@ -11,18 +11,25 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply spirits-best --local",
     "db:migrate:remote": "wrangler d1 migrations apply spirits-best --remote",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "ingest:off": "tsx scripts/ingest-off.ts",
+    "ingest:build-sql": "tsx scripts/build-load-sql.ts",
+    "ingest:load-local": "wrangler d1 execute spirits-best --local --file=data/load.sql",
+    "ingest:load-remote": "wrangler d1 execute spirits-best --remote --file=data/load.sql"
   },
   "dependencies": {
     "@solidjs/router": "^0.16.1",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.15",
+    "nanoid": "^5.1.9",
     "solid-js": "^1.9.12"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.33.2",
     "@cloudflare/workers-types": "^4.20260426.1",
+    "@types/node": "^22.0.0",
     "drizzle-kit": "^0.31.10",
+    "tsx": "^4.21.0",
     "typescript": "^6.0.3",
     "vite": "^8.0.10",
     "vite-plugin-solid": "^2.11.12",

@@ -6,3 +6,7 @@ dist
 .env.local
 *.log
 .DS_Store
+
+# Generated ingest artefacts (regenerable from scripts)
+data/spirits-off.jsonl
+data/load.sql

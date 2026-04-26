@@ -1,13 +1,14 @@
 import { Hono } from "hono";
+import type { AppEnv, Bindings } from "./bindings";
+import { sessionMiddleware } from "./auth/session";
+import { spiritsRoutes } from "./routes/spirits";
+import { pairRoutes } from "./routes/pair";
+import { battlesRoutes } from "./routes/battles";
+import { leaderboardRoutes } from "./routes/leaderboard";
 
-export type Bindings = {
-  DB: D1Database;
-  ASSETS: Fetcher;
-};
+const app = new Hono<AppEnv>().basePath("/api");
 
-const app = new Hono<{ Bindings: Bindings }>();
-
-app.get("/api/health", async (c) => {
+app.get("/health", async (c) => {
   let db: "ok" | "error" = "ok";
   try {
     await c.env.DB.prepare("SELECT 1").first();
@@ -17,7 +18,16 @@ app.get("/api/health", async (c) => {
   return c.json({ ok: db === "ok", db, ts: new Date().toISOString() });
 });
 
-app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+app.use("/pair", sessionMiddleware);
+app.use("/pair/*", sessionMiddleware);
+app.use("/battles/*", sessionMiddleware);
+
+app.route("/spirits", spiritsRoutes);
+app.route("/pair", pairRoutes);
+app.route("/battles", battlesRoutes);
+app.route("/leaderboard", leaderboardRoutes);
+
+app.notFound((c) => c.json({ error: "not_found" }, 404));
 
 export default {
   fetch(req: Request, env: Bindings, ctx: ExecutionContext) {
