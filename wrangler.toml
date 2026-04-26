@@ -11,7 +11,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "spirits-best"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "ad2a48be-ba26-4682-b5fd-11614162f760"
 migrations_dir = "drizzle"
 
 [observability]
