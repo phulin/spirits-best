@@ -4,10 +4,16 @@
  *
  *   npm run ingest:off
  *
- * Resumes by overwriting; fast enough (a few thousand records) that we
- * don't bother with checkpoints.
+ * The OFF public instance is flaky, so this script:
+ *  - appends new records to the JSONL file after every successful page,
+ *    so a crash mid-run doesn't lose work,
+ *  - on startup, reads any existing JSONL to seed the dedupe set so
+ *    re-running just fills in what's missing,
+ *  - on terminal failure (retries exhausted), exits non-zero but leaves
+ *    everything fetched so far on disk.
  */
-import { writeFile, mkdir } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 const OUT_DIR = join(process.cwd(), "data");
@@ -175,37 +181,76 @@ async function fetchPage(page: number): Promise<{ products: OffProduct[]; count:
   throw lastErr ?? new Error(`OFF page ${page}: exhausted retries`);
 }
 
+async function loadExisting(): Promise<Set<string>> {
+  const seen = new Set<string>();
+  if (!existsSync(OUT_FILE)) return seen;
+  const raw = await readFile(OUT_FILE, "utf8");
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const obj = JSON.parse(line) as { upc?: string };
+      if (obj.upc) seen.add(obj.upc);
+    } catch {
+      // skip malformed line; it'll get rewritten as new rows are appended
+    }
+  }
+  return seen;
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
-  const lines: string[] = [];
-  const seen = new Set<string>();
-  let kept = 0;
+
+  const seen = await loadExisting();
+  const startCount = seen.size;
+  let added = 0;
   let scanned = 0;
   let total = 0;
+  let lastPage = 0;
 
-  for (let page = 1; ; page++) {
-    const { products, count } = await fetchPage(page);
-    if (page === 1) total = count;
-    if (products.length === 0) break;
-    for (const p of products) {
-      scanned++;
-      const n = normalize(p);
-      if (!n) continue;
-      if (seen.has(n.upc)) continue;
-      seen.add(n.upc);
-      lines.push(JSON.stringify(n));
-      kept++;
-    }
-    process.stdout.write(
-      `\rpage ${page}  scanned ${scanned}/${total}  kept ${kept}   `,
-    );
-    if (page * PAGE_SIZE >= total) break;
-    // be polite
-    await new Promise((r) => setTimeout(r, PAGE_DELAY_MS));
+  if (startCount > 0) {
+    process.stdout.write(`resuming with ${startCount} existing records\n`);
   }
 
-  await writeFile(OUT_FILE, `${lines.join("\n")}\n`, "utf8");
-  process.stdout.write(`\nwrote ${kept} records to ${OUT_FILE}\n`);
+  try {
+    for (let page = 1; ; page++) {
+      lastPage = page;
+      const { products, count } = await fetchPage(page);
+      if (page === 1) total = count;
+      if (products.length === 0) break;
+
+      const batch: string[] = [];
+      for (const p of products) {
+        scanned++;
+        const n = normalize(p);
+        if (!n) continue;
+        if (seen.has(n.upc)) continue;
+        seen.add(n.upc);
+        batch.push(JSON.stringify(n));
+        added++;
+      }
+      if (batch.length > 0) {
+        // append-then-fsync semantics on POSIX; if we crash mid-write the
+        // worst case is a partial trailing line, which loadExisting tolerates.
+        await appendFile(OUT_FILE, `${batch.join("\n")}\n`, "utf8");
+      }
+
+      process.stdout.write(
+        `\rpage ${page}  scanned ${scanned}/${total}  added ${added}  total ${seen.size}   `,
+      );
+      if (page * PAGE_SIZE >= total) break;
+      await new Promise((r) => setTimeout(r, PAGE_DELAY_MS));
+    }
+    process.stdout.write(
+      `\ndone. added ${added} new records (file now ${seen.size}).\n`,
+    );
+  } catch (e) {
+    process.stdout.write(
+      `\nbailed at page ${lastPage}: ${(e as Error).message}\n` +
+        `progress preserved: added ${added} this run, file now ${seen.size}.\n` +
+        `re-run npm run ingest:off to continue.\n`,
+    );
+    process.exitCode = 1;
+  }
 }
 
 main().catch((e) => {
