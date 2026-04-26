@@ -1,0 +1,31 @@
+{
+  "name": "spirits-best",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "vite build && wrangler deploy --config dist/spirits_best/wrangler.json",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply spirits-best --local",
+    "db:migrate:remote": "wrangler d1 migrations apply spirits-best --remote",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@solidjs/router": "^0.16.1",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.12.15",
+    "solid-js": "^1.9.12"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.33.2",
+    "@cloudflare/workers-types": "^4.20260426.1",
+    "drizzle-kit": "^0.31.10",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.10",
+    "vite-plugin-solid": "^2.11.12",
+    "wrangler": "^4.85.0"
+  }
+}
