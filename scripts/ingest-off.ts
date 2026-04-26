@@ -21,12 +21,16 @@ const FIELDS = [
   "countries_tags",
   "origins_tags",
   "alcohol_by_volume_value",
+  "alcohol_by_volume_100g",
+  "alcohol_value",
   "image_front_url",
   "image_url",
 ].join(",");
 
 const BASE = "https://world.openfoodfacts.org/api/v2/search";
-const PAGE_SIZE = 200;
+const PAGE_SIZE = 100;
+const PAGE_DELAY_MS = 750;
+const MAX_RETRIES = 5;
 
 type OffProduct = {
   code?: string;
@@ -36,6 +40,8 @@ type OffProduct = {
   countries_tags?: string[];
   origins_tags?: string[];
   alcohol_by_volume_value?: number | string;
+  alcohol_by_volume_100g?: number | string;
+  alcohol_value?: number | string;
   image_front_url?: string;
   image_url?: string;
 };
@@ -88,28 +94,44 @@ function stripPrefix(tag: string | undefined): string | null {
   return (idx >= 0 ? tag.slice(idx + 1) : tag).replace(/-/g, " ");
 }
 
+function parseAbv(p: OffProduct): number | null {
+  const candidates = [p.alcohol_by_volume_value, p.alcohol_by_volume_100g, p.alcohol_value];
+  for (const v of candidates) {
+    if (v == null) continue;
+    const n = typeof v === "number" ? v : parseFloat(v);
+    if (!Number.isNaN(n) && Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function isSpiritsTagged(tags: string[] | undefined): boolean {
+  if (!tags) return false;
+  return tags.some((t) => /spirits?$|^en:spirits|^en:hard-liquors?$/.test(t));
+}
+
 function normalize(p: OffProduct): Normalized | null {
   const upc = (p.code ?? "").trim();
   if (!upc || !/^\d{8,14}$/.test(upc)) return null;
   const name = (p.product_name ?? "").trim();
   if (!name) return null;
-  const abvRaw = p.alcohol_by_volume_value;
-  const abv =
-    typeof abvRaw === "number"
-      ? abvRaw
-      : typeof abvRaw === "string"
-        ? parseFloat(abvRaw)
-        : null;
-  if (abv === null || Number.isNaN(abv) || abv < 15) return null;
+  const abv = parseAbv(p);
   const category = pickCategory(p.categories_tags);
-  if (!category) return null;
+  // Keep the row if (a) we recognise a specific spirit category, or
+  // (b) it's tagged as spirits and ABV looks like a spirit (>=15).
+  if (!category) {
+    if (!isSpiritsTagged(p.categories_tags)) return null;
+    if (abv === null || abv < 15) return null;
+  } else if (abv !== null && abv < 15) {
+    // A "vodka" with 5% ABV is mistagged.
+    return null;
+  }
   return {
     source: "off",
     source_id: upc,
     upc,
     name,
     brand: (p.brands ?? "").split(",")[0]?.trim() || null,
-    category,
+    category: category ?? "other",
     subcategory: null,
     abv,
     country: stripPrefix(p.countries_tags?.[0]),
@@ -125,14 +147,32 @@ async function fetchPage(page: number): Promise<{ products: OffProduct[]; count:
   url.searchParams.set("fields", FIELDS);
   url.searchParams.set("page_size", String(PAGE_SIZE));
   url.searchParams.set("page", String(page));
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": "spirits-best/0.1 (github.com/phulin/spirits-best)",
-    },
-  });
-  if (!res.ok) throw new Error(`OFF page ${page}: ${res.status}`);
-  const json = (await res.json()) as { products?: OffProduct[]; count?: number };
-  return { products: json.products ?? [], count: json.count ?? 0 };
+
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "spirits-best/0.1 (patrick.hulin@gmail.com)",
+        },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { products?: OffProduct[]; count?: number };
+        return { products: json.products ?? [], count: json.count ?? 0 };
+      }
+      // Retry on 429/5xx, fail fast on 4xx.
+      if (res.status !== 429 && res.status < 500) {
+        throw new Error(`OFF page ${page}: ${res.status}`);
+      }
+      lastErr = new Error(`OFF page ${page}: ${res.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+    const backoff = Math.min(15000, 1000 * 2 ** (attempt - 1));
+    process.stdout.write(`\n  retry page ${page} in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})\n`);
+    await new Promise((r) => setTimeout(r, backoff));
+  }
+  throw lastErr ?? new Error(`OFF page ${page}: exhausted retries`);
 }
 
 async function main() {
@@ -161,10 +201,10 @@ async function main() {
     );
     if (page * PAGE_SIZE >= total) break;
     // be polite
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, PAGE_DELAY_MS));
   }
 
-  await writeFile(OUT_FILE, lines.join("\n") + "\n", "utf8");
+  await writeFile(OUT_FILE, `${lines.join("\n")}\n`, "utf8");
   process.stdout.write(`\nwrote ${kept} records to ${OUT_FILE}\n`);
 }
 
