@@ -12,4 +12,15 @@ export default defineConfig({
       "~": "/src",
     },
   },
+  server: {
+    proxy: {
+      // dev-only: route /ingester/* to the local TTB ingester service
+      // started via `npm run ingest:ttb` (default port 8788).
+      "/ingester": {
+        target: process.env.TTB_INGESTER_URL ?? "http://localhost:8788",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/ingester/, ""),
+      },
+    },
+  },
 });

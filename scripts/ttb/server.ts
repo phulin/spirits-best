@@ -8,6 +8,15 @@ import type { State } from "./types.ts";
 
 type Handler = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void> | void;
 
+let ingestTargets: { targets: string[]; warnings: string[]; description: string } = {
+  targets: [],
+  warnings: [],
+  description: "(none)",
+};
+export function setIngestTargets(t: typeof ingestTargets): void {
+  ingestTargets = t;
+}
+
 function send(res: ServerResponse, status: number, body: string, contentType = "text/plain"): void {
   res.statusCode = status;
   res.setHeader("Content-Type", contentType);
@@ -125,7 +134,7 @@ const routes: Array<{ method: string; pattern: RegExp; handler: Handler }> = [
     pattern: /^\/api\/coverage$/,
     handler: async (_req, res) => {
       const state = await loadState();
-      sendJson(res, 200, buildCoverage(state));
+      sendJson(res, 200, { ...buildCoverage(state), targets: ingestTargets });
     },
   },
   {

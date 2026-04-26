@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { sqliteTable, text, integer, real, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 
 export const spirits = sqliteTable(
   "spirits",
@@ -115,5 +115,81 @@ export const contributions = sqliteTable(
   (t) => ({
     spiritIdx: index("contributions_spirit_idx").on(t.spiritId),
     statusIdx: index("contributions_status_idx").on(t.status),
+  }),
+);
+
+// Raw scrape of TTB COLA basic search rows. Keyed by ttb_id; ingester upserts.
+export const ttbColaSummary = sqliteTable(
+  "ttb_cola_summary",
+  {
+    ttbId: text("ttb_id").primaryKey(),
+    permitNo: text("permit_no"),
+    serialNo: text("serial_no"),
+    completedDate: text("completed_date").notNull(),
+    fancifulName: text("fanciful_name"),
+    brandName: text("brand_name"),
+    originCode: text("origin_code"),
+    originDesc: text("origin_desc"),
+    classTypeCode: text("class_type_code"),
+    classTypeDesc: text("class_type_desc"),
+    detailUrl: text("detail_url").notNull(),
+    ingestedAt: integer("ingested_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => ({
+    completedIdx: index("ttb_cola_summary_completed_idx").on(t.completedDate),
+    classIdx: index("ttb_cola_summary_class_idx").on(t.classTypeDesc),
+  }),
+);
+
+// Detail-page fields scraped after the basic row. JSON fields are stored as text.
+export const ttbColaDetail = sqliteTable(
+  "ttb_cola_detail",
+  {
+    ttbId: text("ttb_id").primaryKey(),
+    status: text("status"),
+    vendorCode: text("vendor_code"),
+    serialNo: text("serial_no"),
+    classType: text("class_type"),
+    origin: text("origin"),
+    brandName: text("brand_name"),
+    fancifulName: text("fanciful_name"),
+    typeOfApplication: text("type_of_application"),
+    forSaleIn: text("for_sale_in"),
+    totalBottleCapacity: text("total_bottle_capacity"),
+    wineVintage: text("wine_vintage"),
+    formula: text("formula"),
+    approvalDate: text("approval_date"),
+    qualifications: text("qualifications", { mode: "json" }).$type<string[]>(),
+    plantPermitNo: text("plant_permit_no"),
+    plantName: text("plant_name"),
+    plantAddress: text("plant_address"),
+    plantOther: text("plant_other"),
+    contactName: text("contact_name"),
+    contactPhone: text("contact_phone"),
+    contactFax: text("contact_fax"),
+    fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+    ingestedAt: integer("ingested_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+);
+
+// Label image attachments parsed from the printable form. Multiple per ttb_id.
+export const ttbColaImage = sqliteTable(
+  "ttb_cola_image",
+  {
+    ttbId: text("ttb_id")
+      .notNull()
+      .references(() => ttbColaDetail.ttbId, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    imageType: text("image_type"),
+    dimensions: text("dimensions"),
+    alt: text("alt"),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.ttbId, t.url] }),
+    ttbIdx: index("ttb_cola_image_ttb_idx").on(t.ttbId),
   }),
 );

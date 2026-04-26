@@ -8,6 +8,13 @@
       "when": 1777228772699,
       "tag": "0000_crazy_mac_gargan",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1777234435947,
+      "tag": "0001_soft_captain_midlands",
+      "breakpoints": true
     }
   ]
 }

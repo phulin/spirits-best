@@ -15,8 +15,9 @@
  * State lives in data/ttb-cola-state.json; appended row data in
  * data/ttb-cola.jsonl (summaries) and data/ttb-cola-details.jsonl (details).
  */
-import { setStateRef } from "./ttb/jobs.ts";
-import { startServer } from "./ttb/server.ts";
+import { buildSink } from "./ttb/d1.ts";
+import { setSink, setStateRef } from "./ttb/jobs.ts";
+import { setIngestTargets, startServer } from "./ttb/server.ts";
 import { loadState } from "./ttb/state.ts";
 
 function parsePort(): number {
@@ -29,6 +30,11 @@ function parsePort(): number {
 async function main() {
   const state = await loadState();
   setStateRef(state);
+  const { sink, targets, warnings } = await buildSink();
+  setSink(sink);
+  setIngestTargets({ targets, warnings, description: sink.describe() });
+  for (const w of warnings) process.stdout.write(`  warn: ${w}\n`);
+  process.stdout.write(`  ingest targets: ${targets.join(", ") || "(none)"} → ${sink.describe()}\n`);
   startServer(parsePort());
 }
 

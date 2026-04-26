@@ -3,6 +3,7 @@ import {
   CookieJar, DETAIL_URL, NEXT_PAGE, PRINT_URL, SEARCH_PAGE, SEARCH_PROCESS,
   rateLimiter, ttbFetch,
 } from "./client.ts";
+import type { D1Sink } from "./d1.ts";
 import {
   hasNextPage, parseDetail, parsePrintableImages, parseSearchRows,
   parseSearchSummary,
@@ -19,6 +20,10 @@ import type {
 // because the rate limiter is global anyway and TTB sessions are per-day.
 const queue: Job[] = [];
 let workerRunning = false;
+
+let sink: D1Sink | null = null;
+export function setSink(s: D1Sink): void { sink = s; }
+export function getSink(): D1Sink | null { return sink; }
 
 export async function enqueueSummaryJob(params: SummaryJobParams): Promise<Job> {
   const state = await loadState();
@@ -216,7 +221,10 @@ async function scrapeDay(
     html = await ttbFetch(NEXT_PAGE, { jar });
   }
 
-  if (allRows.length > 0) await appendSummary(allRows);
+  if (allRows.length > 0) {
+    await appendSummary(allRows);
+    if (sink) await sink.upsertSummaries(allRows);
+  }
   return { added: allRows.length, expected: summary.total };
 }
 
@@ -253,6 +261,7 @@ async function runDetailJob(job: Job, state: State): Promise<void> {
       const printHtml = await ttbFetch(PRINT_URL(ttbId), { jar });
       rec.images = parsePrintableImages(printHtml);
       await appendDetail(rec);
+      if (sink) await sink.upsertDetail(rec);
       setDetail(state, ttbId, {
         status: "complete",
         completedAt: new Date().toISOString(),
