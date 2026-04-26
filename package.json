@@ -13,6 +13,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply spirits-best --remote",
     "db:studio": "drizzle-kit studio",
     "ingest:off": "tsx scripts/ingest-off.ts",
+    "ingest:ttb": "tsx scripts/ingest-ttb.ts",
     "ingest:build-sql": "tsx scripts/build-load-sql.ts",
     "ingest:load-local": "wrangler d1 execute spirits-best --local --file=data/load.sql",
     "ingest:load-remote": "wrangler d1 execute spirits-best --remote --file=data/load.sql"

@@ -10,3 +10,7 @@ dist
 # Generated ingest artefacts (regenerable from scripts)
 data/spirits-off.jsonl
 data/load.sql
+data/ttb-cola.jsonl
+data/ttb-cola-details.jsonl
+data/ttb-cola-state.json
+data/ttb-cola.progress.json
