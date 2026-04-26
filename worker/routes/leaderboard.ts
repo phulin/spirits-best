@@ -9,7 +9,8 @@ export const leaderboardRoutes = new Hono<AppEnv>();
 leaderboardRoutes.get("/", async (c) => {
   const db = getDb(c.env.DB);
   const category = c.req.query("category");
-  const minBattles = Number(c.req.query("min_battles") ?? 5);
+  const defaultMinBattles = c.env.ENVIRONMENT === "production" ? 10 : 1;
+  const minBattles = Number(c.req.query("min_battles") ?? defaultMinBattles);
   const limit = Math.min(Number(c.req.query("limit") ?? 50), 200);
 
   const conditions = [gte(ratings.nBattles, minBattles)];

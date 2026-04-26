@@ -3,6 +3,9 @@ main = "worker/index.ts"
 compatibility_date = "2026-04-24"
 compatibility_flags = ["nodejs_compat"]
 
+[vars]
+ENVIRONMENT = "production"
+
 [assets]
 directory = "./dist/client"
 binding = "ASSETS"
